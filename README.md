@@ -60,7 +60,6 @@ DragonUI frames, buttons, lists, dropdowns and inputs on every server window.
 
 Only when the addon is installed:
 
-- DragonUI theme for SynastriaCompanion, Synastria Build Suite and Rotation Assist
 - ScootsVendor and ScootsCraft windows, ScootsProgressBar bars
 
 ## Install

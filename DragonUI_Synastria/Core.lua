@@ -7,9 +7,10 @@ NS.modules = {}
 
 local DEFAULTS = { scootsVendor = true, scootsCraft = true, itemHunt = true, serverWindows = true, attuneBarSkin = true,
     finderSkin = true, stanceExtra = true, bossExtra = true, attune = {}, finder = {} }
--- Keys no longer used: "skin" (once one switch for server windows, Attune Bar and Finder) and "filters"
--- (the profession filters are always on now).
-local RETIRED = { "skin", "filters" }
+-- Keys no longer used: "skin" (once one switch for server windows, Attune Bar and Finder), "filters" (the
+-- profession filters are always on now) and the MaterialCraftUI theme switches (those addons ship their own
+-- DragonUI theme since their 11/28 releases).
+local RETIRED = { "skin", "filters", "companionSkin", "buildSuiteSkin", "rotationAssistSkin" }
 
 function NS.Register(part)
     NS.modules[#NS.modules + 1] = part
