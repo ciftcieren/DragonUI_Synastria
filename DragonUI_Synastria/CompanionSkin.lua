@@ -1,12 +1,13 @@
 local _, NS = ...
 
--- A "DragonUI" skin for SynastriaCompanion, through Companion's own skin system (its MaterialCraftUI style
--- kit: S.RegisterSkin). Pick it in Companion's settings like its other themes. Nothing in Companion is changed.
+-- A "DragonUI Synastria" theme for every addon built on the MaterialCraftUI style kit (SynastriaCompanion,
+-- Synastria Build Suite, Rotation Assist, InstanceGPS, QuestGPS), through the kit's shared skin list:
+-- https://github.com/iExpulsion/MaterialCraftUI/blob/main/docs/SKINS.md
+-- Players pick it in each addon's Theme menu, next to the DragonUI theme those addons ship themselves.
 --
--- Companion picks its saved skin while it loads (its ADDON_LOADED), and drops an unknown one back to
--- Material, so the skin has to be registered before that. This addon loads first (alphabetical, and it
--- must not list Companion as a dependency), so its ADDON_LOADED handler for Companion runs before
--- Companion's own and registers the skin just in time.
+-- Each addon keeps its own copy of the kit, so the list holds a build function that each copy runs with its own
+-- kit (S) while it loads. Copies only take entries already on the list then; this addon loads before all of them
+-- (alphabetical), so appending from the main chunk is enough.
 
 local GOLD, WHITE, GRAY = { 1, 0.82, 0, 1 }, { 1, 1, 1, 1 }, { 0.5, 0.5, 0.5, 1 }
 local LABEL = { primary = GOLD, secondary = GOLD, ghost = GOLD, selected = WHITE, danger = { 1, 0.4, 0.35, 1 } }
@@ -171,10 +172,12 @@ local function threeSlice(frame, layer, left, middle, right, capW)
     return parts
 end
 
-local function define(S)
-    S.RegisterSkin("dragonui", {
-        label = "DragonUI",
-        credit = "DragonUI's metal frames, rock background, red buttons and silver checkboxes.",
+-- The theme for one copy of the kit. Parts it leaves out (tabs, sliders, scroll bars...) are drawn by the kit's
+-- own Material look.
+local function skin(S)
+    return {
+        label = "DragonUI Synastria",
+        credit = "From DragonUI Synastria: DragonUI's metal frames, rock background, red buttons and silver checkboxes.",
         roles = {
             surfaceLowest = "000000", surface = "0b0b0b", surfaceLow = "121110", surfaceContainer = "171614",
             surfaceHigh = "26241f", onSurface = "ffffff", onSurfaceVariant = "c8c3b8", outline = "8c8577",
@@ -311,35 +314,19 @@ local function define(S)
             local v = (e.focused or e.hovered) and 1 or 0.75
             for _, t in ipairs(e.border) do t:SetVertexColor(v, v, v) end
         end,
-    })
+    }
 end
 
--- The same style kit (MaterialCraftUI, same author) is in SynastriaBuildSuite and RotationAssist, each
--- exposing it as <Global>.Style and applying its saved skin on its own ADDON_LOADED, so the one definition
--- registers with each. Every one of them loads after this addon (alphabetical), and none may be listed as
--- a dependency, or its handler would run first and drop the unknown skin back to Material.
-local ADDONS = {
-    SynastriaCompanion = "companionSkin",
-    SynastriaBuildSuite = "buildSuiteSkin",
-    RotationAssist = "rotationAssistSkin",
+-- With the theme switched off in this addon's settings (Addon compatibility), it isn't offered. A player who
+-- picked it keeps the choice: each addon draws its default theme until the theme is back.
+local list = _G.MaterialCraftUISkins or {}
+_G.MaterialCraftUISkins = list
+list[#list + 1] = {
+    key = "dragonui_synastria",
+    label = "DragonUI Synastria",
+    api = 1,
+    build = function(S)
+        local on = NS.D ~= nil and not (NS.db and NS.db.materialSkin == false)
+        return on and skin(S) or nil
+    end,
 }
-
-local registered = {}
-local function register(name)
-    local key = ADDONS[name]
-    local host = _G[name]
-    local S = host and host.Style
-    if registered[name] or not (S and S.RegisterSkin) or (NS.db and NS.db[key] == false) then return end
-    registered[name] = true
-    local ok, err = pcall(define, S)
-    if not ok and NS.Report then NS.Report(err) end
-end
-
-local watcher = CreateFrame("Frame")
-watcher:RegisterEvent("ADDON_LOADED")
-watcher:SetScript("OnEvent", function(_, _, name)
-    if ADDONS[name] then register(name) end
-end)
-for name in pairs(ADDONS) do
-    if IsAddOnLoaded(name) then register(name) end
-end

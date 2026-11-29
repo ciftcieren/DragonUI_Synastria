@@ -60,7 +60,9 @@ DragonUI frames, buttons, lists, dropdowns and inputs on every server window.
 
 Only when the addon is installed:
 
-- DragonUI theme for SynastriaCompanion, Synastria Build Suite and Rotation Assist
+- A **DragonUI Synastria** theme for addons built on MaterialCraftUI (SynastriaCompanion, Synastria Build Suite,
+  Rotation Assist, InstanceGPS, QuestGPS): pick it in each addon's Theme menu. It sits next to the **DragonUI**
+  theme those addons ship themselves, for whichever look you prefer.
 - ScootsVendor and ScootsCraft windows, ScootsProgressBar bars
 
 ## Install
