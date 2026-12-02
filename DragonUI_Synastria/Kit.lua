@@ -80,6 +80,51 @@ function S.Inset(parent)
     return inset
 end
 
+-- The Map & Quest Log list's gold ring (questlog-frame): four native corners, four stretched edges, an open
+-- middle. Drawn on `host`, `outset` px outside `target`. Same cut as DragonUI's quest log, which keeps its own private.
+local RING_ATLAS, RING_CORNER = "questlog-frame", 53
+
+function S.QuestRing(host, target, outset)
+    local file, width, height, left, right, top, bottom = NS.D.functions.UnpackAtlas(RING_ATLAS)
+    local corner = RING_CORNER
+    local u, v = (right - left) * (corner / width), (bottom - top) * (corner / height)
+    local function piece(l, r, t, b)
+        local tex = host:CreateTexture(nil, "ARTWORK")
+        tex:SetTexture(file)
+        tex:SetTexCoord(l, r, t, b)
+        return tex
+    end
+    local tl = piece(left, left + u, top, top + v)
+    local tr = piece(right - u, right, top, top + v)
+    local bl = piece(left, left + u, bottom - v, bottom)
+    local br = piece(right - u, right, bottom - v, bottom)
+    for _, tex in ipairs({ tl, tr, bl, br }) do tex:SetSize(corner, corner) end
+    tl:SetPoint("TOPLEFT", target, "TOPLEFT", -outset, outset)
+    tr:SetPoint("TOPRIGHT", target, "TOPRIGHT", outset, outset)
+    bl:SetPoint("BOTTOMLEFT", target, "BOTTOMLEFT", -outset, -outset)
+    br:SetPoint("BOTTOMRIGHT", target, "BOTTOMRIGHT", outset, -outset)
+    local edges = {
+        { piece(left + u, right - u, top, top + v), tl, "TOPRIGHT", tr, "BOTTOMLEFT" },
+        { piece(left + u, right - u, bottom - v, bottom), bl, "TOPRIGHT", br, "BOTTOMLEFT" },
+        { piece(left, left + u, top + v, bottom - v), tl, "BOTTOMLEFT", bl, "TOPRIGHT" },
+        { piece(right - u, right, top + v, bottom - v), tr, "BOTTOMLEFT", br, "TOPRIGHT" },
+    }
+    for _, e in ipairs(edges) do
+        e[1]:SetPoint("TOPLEFT", e[2], e[3], 0, 0)
+        e[1]:SetPoint("BOTTOMRIGHT", e[4], e[5], 0, 0)
+    end
+end
+
+-- The quest list's well around `target`: parchment on `paperHost` (above its rock, below every list row)
+-- and the gold ring on `ringHost` (over the rows, so they scroll under its rounded corners).
+function S.QuestWell(paperHost, ringHost, target, outset)
+    local paper = paperHost:CreateTexture(nil, "BACKGROUND", nil, 2)
+    paper:SetAtlasTexture("questlog-main-background")
+    paper:SetAllPoints(target)
+    S.QuestRing(ringHost, target, outset)
+    return paper
+end
+
 -- Red buttons from DragonUI's redbutton2x sheet (columns per icon, rows per state).
 local RED_COLUMNS = { close = { 39, 75 }, expand = { 77, 113 }, condense = { 1, 37 } }
 local RED_ROWS = { Normal = { 1, 39 }, Pushed = { 81, 119 }, Disabled = { 41, 79 } }

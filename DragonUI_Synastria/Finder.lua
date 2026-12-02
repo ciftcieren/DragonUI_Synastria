@@ -5,14 +5,16 @@ local _, NS = ...
 -- (16,-30, 129x128) and -Scroll2 (16,-170, 129x200), each with a "-Slider"; FindThingFrame-Search (28,-380, 128x20).
 -- DragonUI draws its map border inside WorldMapFrame, so that anchor overlaps the map. Here the panel docks to the
 -- right of DragonUI's border at the same height, with the search on top like the map's quest log, and the lists
--- filling the rest. Alt+drag still moves it freely.
+-- filling the rest. Alt+drag still moves it freely. Each list sits in the Map & Quest Log list's well
+-- (parchment and gold ring), its scrollbar outside on the stone like the quest log's.
 local NAME = "FindThingFrame"
 local DOCK_GAP = 0         -- both metal frames keep their visible edge on the frame line, so 0 makes them touch
 local SNAP = 40            -- an Alt+drag dropped this close to the map's edge docks again
 local SIDE, SLIDER_W = 16, 20
 local TOP = 30             -- below the 21px title band
-local SEARCH_H, LIST_GAP = 20, 12
+local SEARCH_H, LIST_GAP = 20, 16
 local LIST1_H = 128
+local RING_OUTSET = 4      -- the well's gold ring sits this far outside its list, as the quest log's does
 
 local Part = {}
 NS.Register(Part)
@@ -150,8 +152,8 @@ local function layoutList(scroll, points)
     local slider = _G[scroll:GetName() .. "-Slider"]
     if slider then
         NS.Pin(slider, {
-            { "TOPRIGHT", scroll, "TOPRIGHT", SLIDER_W, -16 },
-            { "BOTTOMRIGHT", scroll, "BOTTOMRIGHT", SLIDER_W, 16 },
+            { "TOPRIGHT", scroll, "TOPRIGHT", SLIDER_W + RING_OUTSET, -16 },
+            { "BOTTOMRIGHT", scroll, "BOTTOMRIGHT", SLIDER_W + RING_OUTSET, 16 },
         })
     end
     local content = _G[scroll:GetName() .. "-Content"]
@@ -163,7 +165,7 @@ local function layoutList(scroll, points)
 end
 
 local function layout(frame)
-    local right = -(SIDE + SLIDER_W)
+    local right = -(SIDE + SLIDER_W + RING_OUTSET)
     local search = _G[NAME .. "-Search"]
     local listBottom = SIDE
     if search then
@@ -190,14 +192,18 @@ local function layout(frame)
             { "TOPLEFT", frame, "TOPLEFT", SIDE, -top2 },
             { "BOTTOMRIGHT", frame, "BOTTOMRIGHT", right, listBottom },
         })
-        -- The map's thin gold rule between the two lists.
-        if list1 and not frame._dsynDivider then
-            local rule = frame._dsynRing:CreateTexture(nil, "ARTWORK")
-            if rule.SetAtlasTexture then rule:SetAtlasTexture("_UI-Frame-InnerTopTile") end
-            rule:SetHeight(3)
-            rule:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -(top2 - LIST_GAP / 2 - 1))
-            rule:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -(top2 - LIST_GAP / 2 - 1))
-            frame._dsynDivider = rule
+    end
+    -- Made once: the wells follow their lists' anchors, so later layouts move them too.
+    if not frame._dsynWells and frame._dsynBack and frame._dsynRing then
+        frame._dsynWells = true
+        if list1 then NS.Kit.QuestWell(frame._dsynBack, frame._dsynRing, list1, RING_OUTSET) end
+        if list2 then NS.Kit.QuestWell(frame._dsynBack, frame._dsynRing, list2, RING_OUTSET) end
+        -- The quest list's filigree on the top well's crown.
+        local top = list1 or list2
+        if top then
+            local filigree = frame._dsynRing:CreateTexture(nil, "OVERLAY")
+            filigree:SetAtlasTexture("questlog-frame-filigree", true)
+            filigree:SetPoint("TOP", top, "TOP", 0, RING_OUTSET)
         end
     end
     place()
