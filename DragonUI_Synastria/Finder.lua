@@ -6,7 +6,8 @@ local _, NS = ...
 -- DragonUI draws its map border inside WorldMapFrame, so that anchor overlaps the map. Here the panel docks to the
 -- right of DragonUI's border at the same height, with the search on top like the map's quest log, and the lists
 -- filling the rest. Alt+drag still moves it freely. Each list sits in the Map & Quest Log list's well
--- (parchment and gold ring), its scrollbar outside on the stone like the quest log's.
+-- (parchment and gold ring), its scrollbar outside on the stone like the quest log's. The panel is back to the
+-- server's original 256px width and rows show their full names (the server cuts them at 24 characters).
 local NAME = "FindThingFrame"
 local DOCK_GAP = 0         -- both metal frames keep their visible edge on the frame line, so 0 makes them touch
 local SNAP = 40            -- an Alt+drag dropped this close to the map's edge docks again
@@ -14,7 +15,9 @@ local SIDE, SLIDER_W = 16, 20
 local TOP = 30             -- below the 21px title band
 local SEARCH_H, LIST_GAP = 20, 16
 local LIST1_H = 128
-local RING_OUTSET = 4      -- the well's gold ring sits this far outside its list, as the quest log's does
+local RING_OUTSET = 4      -- the well's gold ring sits this far outside its well, as the quest log's does
+local WELL_PAD = 6         -- the list inside its well, so rows clear the ring's rounded corners
+local PANEL_W = 256        -- the server's own width before it trimmed the panel by 32
 
 local Part = {}
 NS.Register(Part)
@@ -101,8 +104,22 @@ local function fixRange(scroll)
     local content = _G[scroll:GetName() .. "-Content"]
     if not (slider and content) then return end
     local rows = 0
+    local width = scroll:GetWidth()
     for _, row in ipairs({ content:GetChildren() }) do
-        if row:IsShown() then rows = rows + 1 end
+        if row:IsShown() then
+            rows = rows + 1
+            -- Rows are 130px with a 24-character cut; here they span the list and show the whole name
+            -- (the colour code the server puts in front of a tracked name is kept).
+            row:SetWidth(width)
+            local label, name = row.lbl, row.name and row.name[1]
+            if label then
+                label:SetWidth(width)
+                if name then
+                    local prefix = (label:GetText() or ""):match("^|c%x%x%x%x%x%x%x%x") or ""
+                    label:SetText(prefix .. name)
+                end
+            end
+        end
     end
     local overflow = math.ceil(rows * ROW_H - scroll:GetHeight())
     if overflow > 0 then
@@ -152,8 +169,8 @@ local function layoutList(scroll, points)
     local slider = _G[scroll:GetName() .. "-Slider"]
     if slider then
         NS.Pin(slider, {
-            { "TOPRIGHT", scroll, "TOPRIGHT", SLIDER_W + RING_OUTSET, -16 },
-            { "BOTTOMRIGHT", scroll, "BOTTOMRIGHT", SLIDER_W + RING_OUTSET, 16 },
+            { "TOPRIGHT", scroll, "TOPRIGHT", SLIDER_W + RING_OUTSET + WELL_PAD, -16 },
+            { "BOTTOMRIGHT", scroll, "BOTTOMRIGHT", SLIDER_W + RING_OUTSET + WELL_PAD, 16 },
         })
     end
     local content = _G[scroll:GetName() .. "-Content"]
@@ -164,8 +181,20 @@ local function layoutList(scroll, points)
     end
 end
 
+-- The well's own rect: the list plus its padding, so the parchment and ring frame the rows with room.
+local function well(frame, list)
+    local holder = CreateFrame("Frame", nil, frame)
+    holder:EnableMouse(false)
+    holder:SetPoint("TOPLEFT", list, "TOPLEFT", -WELL_PAD, WELL_PAD)
+    holder:SetPoint("BOTTOMRIGHT", list, "BOTTOMRIGHT", WELL_PAD, -WELL_PAD)
+    NS.Kit.QuestWell(frame._dsynBack, frame._dsynRing, holder, RING_OUTSET)
+    return holder
+end
+
 local function layout(frame)
-    local right = -(SIDE + SLIDER_W + RING_OUTSET)
+    frame:SetWidth(PANEL_W)
+    local right = -(SIDE + SLIDER_W + RING_OUTSET + WELL_PAD)
+    local left = SIDE + WELL_PAD
     local search = _G[NAME .. "-Search"]
     local listBottom = SIDE
     if search then
@@ -180,26 +209,26 @@ local function layout(frame)
     local listTop = TOP
     local list1, list2 = _G[NAME .. "-Scroll1"], _G[NAME .. "-Scroll2"]
     if list1 then
-        list1:SetHeight(LIST1_H)
+        list1:SetHeight(LIST1_H - 2 * WELL_PAD)
         layoutList(list1, {
-            { "TOPLEFT", frame, "TOPLEFT", SIDE, -listTop },
-            { "TOPRIGHT", frame, "TOPRIGHT", right, -listTop },
+            { "TOPLEFT", frame, "TOPLEFT", left, -(listTop + WELL_PAD) },
+            { "TOPRIGHT", frame, "TOPRIGHT", right, -(listTop + WELL_PAD) },
         })
     end
     if list2 then
         local top2 = list1 and (listTop + LIST1_H + LIST_GAP) or listTop
         layoutList(list2, {
-            { "TOPLEFT", frame, "TOPLEFT", SIDE, -top2 },
-            { "BOTTOMRIGHT", frame, "BOTTOMRIGHT", right, listBottom },
+            { "TOPLEFT", frame, "TOPLEFT", left, -(top2 + WELL_PAD) },
+            { "BOTTOMRIGHT", frame, "BOTTOMRIGHT", right, listBottom + WELL_PAD },
         })
     end
     -- Made once: the wells follow their lists' anchors, so later layouts move them too.
     if not frame._dsynWells and frame._dsynBack and frame._dsynRing then
         frame._dsynWells = true
-        if list1 then NS.Kit.QuestWell(frame._dsynBack, frame._dsynRing, list1, RING_OUTSET) end
-        if list2 then NS.Kit.QuestWell(frame._dsynBack, frame._dsynRing, list2, RING_OUTSET) end
+        local well1 = list1 and well(frame, list1)
+        local well2 = list2 and well(frame, list2)
         -- The quest list's filigree on the top well's crown.
-        local top = list1 or list2
+        local top = well1 or well2
         if top then
             local filigree = frame._dsynRing:CreateTexture(nil, "OVERLAY")
             filigree:SetAtlasTexture("questlog-frame-filigree", true)
