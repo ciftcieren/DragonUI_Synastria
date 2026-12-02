@@ -7,7 +7,7 @@ local _, NS = ...
 -- right of DragonUI's border at the same height, with the search on top like the map's quest log, and the lists
 -- filling the rest. Alt+drag still moves it freely. Each list sits in the Map & Quest Log list's well
 -- (parchment and gold ring), with the quest log's scrollbar on the stone by the panel's right edge. The panel
--- is 72px wider than the server's, to the right.
+-- is sized to the server's 130px rows, so it is narrower than the server's 224.
 local NAME = "FindThingFrame"
 local DOCK_GAP = 0         -- both metal frames keep their visible edge on the frame line, so 0 makes them touch
 local SNAP = 40            -- an Alt+drag dropped this close to the map's edge docks again
@@ -17,7 +17,7 @@ local SEARCH_H, LIST_GAP = 20, 16
 local LIST1_H = 128
 local RING_OUTSET = 4      -- the well's gold ring sits this far outside its well, as the quest log's does
 local WELL_PAD = 8         -- the list inside its well, so rows clear the ring's rounded corners
-local PANEL_W = 296        -- 72 wider than the server's 224, all of it to the right: lists fit ~35 characters
+local LIST_W = 140         -- the server's rows are 130px wide (names cut to fit); a little room past them
 local BAR_W, BAR_RIGHT, BAR_GAP = 8, 10, 6 -- the quest log's bar: its width, off the panel's edge, off the well
 
 local Part = {}
@@ -100,66 +100,20 @@ end
 -- each of its updates the range is redone for the height the list really has here.
 local ROW_H, WHEEL_STEP = 20, 40
 
--- The row's label: the server keeps it as row.lbl; any FontString on the row will do otherwise.
-local function labelOf(row)
-    if row.lbl then return row.lbl end
-    for _, region in ipairs({ row:GetRegions() }) do
-        if region:GetObjectType() == "FontString" then return region end
-    end
-end
-
--- Rows are 130px with a 24-character cut; here they span the list and show the whole name (the colour code
--- the server puts in front of a tracked name is kept). Still too long: "...", and the server's tooltip has it.
-local function widenLabel(label)
-    local row = label:GetParent()
-    local content = row and row:GetParent()
-    local width = content and content:GetWidth()
-    if not width or width <= 0 then return end
-    row:SetWidth(width)
-    label:SetWidth(width)
-    local name = row.name and row.name[1]
-    if type(name) == "string" and name ~= "" then
-        local prefix = (label:GetText() or ""):match("^|c%x%x%x%x%x%x%x%x") or ""
-        if label:GetText() ~= prefix .. name then
-            label._dsynSetting = true
-            label:SetText(prefix .. name)
-            label._dsynSetting = nil
-        end
-    end
-end
-
--- Hooked on the label itself, so it holds whichever server function fills the row, whenever it does.
-local function holdLabel(row)
-    local label = labelOf(row)
-    if not label then return end
-    if not label._dsynFull then
-        label._dsynFull = true
-        hooksecurefunc(label, "SetText", function(self)
-            if not self._dsynSetting then widenLabel(self) end
-        end)
-    end
-    widenLabel(label)
-end
-
 local function fixRange(scroll)
     local slider = _G[scroll:GetName() .. "-Slider"]
     local content = _G[scroll:GetName() .. "-Content"]
     if not (slider and content) then return end
     local rows = 0
     for _, row in ipairs({ content:GetChildren() }) do
-        if row:IsShown() then
-            rows = rows + 1
-            holdLabel(row)
-        end
+        if row:IsShown() then rows = rows + 1 end
     end
     local overflow = math.ceil(rows * ROW_H - scroll:GetHeight())
-    -- Only when it differs from what the slider has (the server sets its own), so the checks stay quiet.
-    local _, high = slider:GetMinMaxValues()
     if overflow > 0 then
-        if high ~= overflow then slider:SetMinMaxValues(0, overflow) end
+        slider:SetMinMaxValues(0, overflow)
         if slider:GetValue() > overflow then slider:SetValue(overflow) end
-        if not slider:IsShown() then slider:Show() end
-    elseif slider:IsShown() then
+        slider:Show()
+    else
         slider:SetValue(0)
         slider:Hide()
     end
@@ -172,29 +126,13 @@ local function fixRanges()
     end
 end
 
--- The server's list functions may live outside _G (its UI runs as its own code), so a hook on them is not
--- enough: while the panel shows, the lists are checked a few times a second (new rows, scroll range).
+-- UpdateWorldmapFilter ends every redraw of both lists; re-hooked if the server ever redefines it.
 local hookedUpdate
-local watcher
 local function hookUpdates()
     local fn = _G.UpdateWorldmapFilter
     if type(fn) == "function" and fn ~= hookedUpdate then
         hooksecurefunc("UpdateWorldmapFilter", fixRanges)
         hookedUpdate = _G.UpdateWorldmapFilter
-    end
-    if not watcher then
-        watcher = CreateFrame("Frame")
-        local elapsed = 0
-        watcher:SetScript("OnUpdate", function(_, dt)
-            elapsed = elapsed + dt
-            if elapsed < 0.25 then return end
-            elapsed = 0
-            local frame = _G[NAME]
-            if frame and frame:IsVisible() and frame._dsynSkinned then
-                local ok, err = pcall(fixRanges)
-                if not ok then NS.Report(err) end
-            end
-        end)
     end
 end
 
@@ -260,10 +198,10 @@ local function well(frame, list)
 end
 
 local function layout(frame)
-    -- Docked by its left edge, so the extra width all goes to the right.
-    frame:SetWidth(PANEL_W)
     local right = -(BAR_RIGHT + BAR_W + BAR_GAP + RING_OUTSET + WELL_PAD)
     local left = SIDE + WELL_PAD
+    -- Docked by its left edge: the panel is the lists' width plus their wells and the bar lane.
+    frame:SetWidth(left + LIST_W - right)
     local search = _G[NAME .. "-Search"]
     local listBottom = SIDE
     if search then
