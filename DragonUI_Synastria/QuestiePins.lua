@@ -7,7 +7,8 @@ local _, NS = ...
 -- show their own pins; continent maps show every zone's, placed through Questie's map data.
 -- Townsfolk Questie tracks (trainers, vendors, mailboxes...) are drawn too, except the kinds DragonUI's map
 -- already has its own pins for (flight masters, innkeepers, spirit healers), so those never show twice.
--- Opening a quest in the Map & Quest Log takes the map to where Questie places that quest and lights its pins.
+-- Opening a quest in the Map & Quest Log takes the map to where Questie places that quest and lights its pins;
+-- hovering a quest in the list lights its pins, and hovering a pin lights its quest's row.
 local Part = {}
 NS.Register(Part)
 
@@ -16,6 +17,9 @@ local QMap, QLib, QQuest
 local pool, items = {}, {}
 local dirty, lastRefresh = true, 0
 local focus, flashUntil = nil, 0
+local hoverSet          -- quests lit by a hover, in the list or on a pin
+local litRows = {}      -- list rows a pin hover lit
+local hookedRows = {}
 
 local REFRESH_GAP = 0.25
 local FLASH_SECONDS, FLASH_PULSES, FLASH_GROW = 2.5, 3, 0.6
@@ -156,15 +160,21 @@ local function objectiveLine(objective)
     return text
 end
 
+local setHover, hookRows
+
 -- Everything drawn under the cursor, the way Questie lists a cluster: givers, then quests with objectives.
+-- The quests in it light up, on the map and in the list.
+
 local function showTooltip(pin)
     local here = pin.item
+    local lit = {}
     GameTooltip:SetOwner(pin, "ANCHOR_RIGHT")
     local givers, quests, order, manual = {}, {}, {}, {}
     for _, item in ipairs(items) do
         local reach = (item.size + here.size) * 0.5
         if math.abs(item.px - here.px) <= reach and math.abs(item.py - here.py) <= reach then
             local data = item.data
+            if item.questIndex then lit[item.questID] = true end
             if item.kind == "manual" then
                 manual[#manual + 1] = data
             elseif data.Type == "available" or data.Type == "complete" then
@@ -216,6 +226,8 @@ local function showTooltip(pin)
     end
     if here.questIndex then GameTooltip:AddLine("Click to open the quest", 0.1, 1, 0.1) end
     GameTooltip:Show()
+    if here.questID then lit[here.questID] = true end
+    setHover(lit, true)
 end
 
 local function stopFlash(pin)
@@ -256,7 +268,10 @@ local function acquire(index)
     pin.glow:Hide()
     pin:RegisterForClicks("LeftButtonUp")
     pin:SetScript("OnEnter", showTooltip)
-    pin:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    pin:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+        setHover(nil)
+    end)
     pin:SetScript("OnClick", function(self)
         local index = self.item and self.item.questIndex
         if not index then return end
@@ -312,6 +327,93 @@ local function hideAll(from)
     for index = from, #pool do
         stopFlash(pool[index])
         pool[index]:Hide()
+    end
+end
+
+-- A hovered quest's pins: lit and on top. Otherwise what the last refresh decided (focus, dim, fade).
+local function paintPin(pin)
+    local item = pin.item
+    local hovered = hoverSet and item and item.questID and hoverSet[item.questID]
+    if hovered then
+        pin:SetAlpha(1)
+        pin:SetFrameLevel(pin.baseLevel + 2)
+        pin.glow:SetAlpha(0.9)
+        pin.glow:Show()
+    else
+        pin:SetAlpha(pin.baseAlpha or 1)
+        pin:SetFrameLevel(pin.baseLevel or pin:GetFrameLevel())
+        pin.glow:SetAlpha(0.6)
+        if pin.baseGlow then pin.glow:Show() else pin.glow:Hide() end
+    end
+end
+
+-- DragonUI's quest list rows (its own pool, so found by walking the list): row-shaped children with a quest.
+local function questRows()
+    local scroll = _G.DragonUIWorldMapQuestList
+    local child = scroll and scroll:GetScrollChild()
+    if not child then return {}, scroll end
+    local rows = {}
+    for _, row in ipairs({ child:GetChildren() }) do
+        if row.title and row.badge and row:IsShown() and row._questID then rows[#rows + 1] = row end
+    end
+    return rows, scroll, child
+end
+
+local function unlightRows()
+    for row in pairs(litRows) do
+        row:UnlockHighlight()
+        if not row._focused and row._color then row.title:SetTextColor(row._color.r, row._color.g, row._color.b) end
+    end
+    wipe(litRows)
+end
+
+-- Scrolls the list only when the row is out of sight, so a hover never shuffles a visible list.
+local function scrollTo(row, scroll, child)
+    if not (scroll:IsVisible() and row:GetTop() and child:GetTop()) then return end
+    local offset = child:GetTop() - row:GetTop()
+    local view, height = scroll:GetVerticalScroll(), scroll:GetHeight()
+    if offset >= view and offset + row:GetHeight() <= view + height then return end
+    local target = math.max(0, math.min(offset - height / 3, scroll:GetVerticalScrollRange()))
+    scroll:SetVerticalScroll(target)
+end
+
+local function lightRows(set)
+    unlightRows()
+    if not set then return end
+    local rows, scroll, child = questRows()
+    local first
+    for _, row in ipairs(rows) do
+        if set[row._questID] then
+            row:LockHighlight()
+            row.title:SetTextColor(1, 1, 1)
+            litRows[row] = true
+            first = first or row
+        end
+    end
+    if first then scrollTo(first, scroll, child) end
+end
+
+function setHover(set, fromPin)
+    if set and not next(set) then set = nil end
+    hoverSet = set
+    for _, pin in ipairs(pool) do
+        if pin:IsShown() then paintPin(pin) end
+    end
+    lightRows(fromPin and set or nil)
+end
+
+-- Rows are made as the list grows; each gets the hover once, and reads its quest when it fires.
+function hookRows()
+    for _, row in ipairs((questRows())) do
+        if not hookedRows[row] then
+            hookedRows[row] = true
+            row:HookScript("OnEnter", function(self)
+                if active() and self._questID then setHover({ [self._questID] = true }) end
+            end)
+            row:HookScript("OnLeave", function()
+                if hoverSet then setHover(nil) end
+            end)
+        end
     end
 end
 
@@ -423,28 +525,23 @@ local function refresh()
         local pin = acquire(index)
         pin.item = item
         pin:SetScale(pinScale)
-        pin:SetFrameLevel(base + (item.kind == "objective" and 3 or 4))
         pin:SetSize(item.size, item.size)
         pin.icon:SetTexture(item.texture)
         pin.icon:SetVertexColor(item.r, item.g, item.b)
         local focused = focus ~= nil and item.questID == focus
         local alpha = item.faded and 0.5 or 1
         if focus and not focused and item.kind == "objective" then alpha = alpha * DIM end
-        pin:SetAlpha(alpha)
+        pin.baseAlpha, pin.baseGlow = alpha, focused
+        pin.baseLevel = base + (item.kind == "objective" and 3 or 4)
         pin:ClearAllPoints()
         pin:SetPoint("CENTER", WorldMapButton, "TOPLEFT", item.px, -item.py)
-        if focused then
-            pin.glow:SetSize(item.size * 2, item.size * 2)
-            pin.glow:SetAlpha(0.6)
-            pin.glow:Show()
-            if flashing then pin:SetScript("OnUpdate", flashUpdate) else stopFlash(pin) end
-        else
-            pin.glow:Hide()
-            stopFlash(pin)
-        end
+        pin.glow:SetSize(item.size * 2, item.size * 2)
+        if focused and flashing then pin:SetScript("OnUpdate", flashUpdate) else stopFlash(pin) end
+        paintPin(pin)
         pin:Show()
     end
     hideAll(#items + 1)
+    hookRows()
 end
 
 function NS.RefreshQuestiePins()
@@ -567,6 +664,7 @@ function Part.Check()
         takeOver()
         markDirty()
     end
+    if active() and WorldMapFrame:IsShown() then hookRows() end
     -- DragonUI's map switched off: Questie draws its own map icons again.
     if NS.db.questieMapTaken and WM.Enabled and not WM:Enabled() then giveBack() end
 end
@@ -591,7 +689,10 @@ function Part.Init()
         end))
     end
     if WM.HideQuestDetail then hooksecurefunc(WM, "HideQuestDetail", safe(function() focusQuest(nil) end)) end
-    WorldMapFrame:HookScript("OnHide", function() focus, flashUntil = nil, 0 end)
+    WorldMapFrame:HookScript("OnHide", function()
+        focus, flashUntil, hoverSet = nil, 0, nil
+        unlightRows()
+    end)
     WorldMapFrame:HookScript("OnShow", markDirty)
 
     local driver = CreateFrame("Frame")
