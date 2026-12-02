@@ -4,7 +4,7 @@
 ## Author: ciftcieren
 ## Version: 1.0.1
 ## Dependencies: DragonUI
-## OptionalDeps: ScootsVendor, ScootsCraft, ScootsProgressBar
+## OptionalDeps: ScootsVendor, ScootsCraft, ScootsProgressBar, Questie-335, Questie
 ## SavedVariables: DragonUI_SynastriaDB
 
 Core.lua
@@ -19,6 +19,7 @@ Perks.lua
 TrackerGroups.lua
 TrackerScroll.lua
 QuestLogMap.lua
+QuestiePins.lua
 BagAttune.lua
 AttuneToast.lua
 BagsterSets.lua

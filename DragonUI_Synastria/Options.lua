@@ -134,6 +134,31 @@ local function build(scroll)
     reloadToggle(C, extras, "stanceExtra", "Stance buttons 11-20")
     reloadToggle(C, extras, "bossExtra", "Boss frames 5-8")
 
+    -- Questie ships under its folder name ("Questie-335" here); whichever is installed is the one asked about.
+    local questie = "Questie"
+    for _, name in ipairs({ "Questie-335", "Questie" }) do
+        if addonState(name) ~= "missing" then questie = name break end
+    end
+    local questieMap = C:AddSection(scroll, "Questie on the world map")
+    liveToggle(C, questieMap, "questiePins", "Draw Questie with DragonUI", "RefreshQuestiePins", questie)
+    for _, entry in ipairs({
+        { "questieAvailable", "Available quests" },
+        { "questieTurnins", "Turn-ins" },
+        { "questieObjectives", "Objectives" },
+        { "questieTownsfolk", "Townsfolk" },
+    }) do
+        C:AddToggle(questieMap, {
+            label = entry[2],
+            relWidth = 0.5,
+            getFunc = function() return NS.db[entry[1]] ~= false end,
+            setFunc = function(value)
+                NS.db[entry[1]] = value and true or false
+                if NS.RefreshQuestiePins then NS.RefreshQuestiePins() end
+            end,
+            disabled = function() return addonState(questie) ~= "loaded" or NS.db.questiePins == false end,
+        })
+    end
+
     local compat = C:AddSection(scroll, "Addon compatibility")
     reloadToggle(C, compat, "scootsVendor", "ScootsVendor", "ScootsVendor")
     reloadToggle(C, compat, "scootsCraft", "ScootsCraft", "ScootsCraft")
