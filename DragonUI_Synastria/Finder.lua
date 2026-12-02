@@ -7,7 +7,7 @@ local _, NS = ...
 -- right of DragonUI's border at the same height, with the search on top like the map's quest log, and the lists
 -- filling the rest. Alt+drag still moves it freely. Each list sits in the Map & Quest Log list's well
 -- (parchment and gold ring), with the quest log's scrollbar on the stone by the panel's right edge. The panel
--- is 32px wider than the server's, to the right.
+-- is 72px wider than the server's, to the right.
 local NAME = "FindThingFrame"
 local DOCK_GAP = 0         -- both metal frames keep their visible edge on the frame line, so 0 makes them touch
 local SNAP = 40            -- an Alt+drag dropped this close to the map's edge docks again
@@ -17,7 +17,7 @@ local SEARCH_H, LIST_GAP = 20, 16
 local LIST1_H = 128
 local RING_OUTSET = 4      -- the well's gold ring sits this far outside its well, as the quest log's does
 local WELL_PAD = 8         -- the list inside its well, so rows clear the ring's rounded corners
-local PANEL_W = 256        -- 32 wider than the server's 224, all of it to the right
+local PANEL_W = 296        -- 72 wider than the server's 224, all of it to the right: lists fit ~35 characters
 local BAR_W, BAR_RIGHT, BAR_GAP = 8, 10, 6 -- the quest log's bar: its width, off the panel's edge, off the well
 
 local Part = {}
