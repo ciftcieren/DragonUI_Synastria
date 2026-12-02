@@ -146,12 +146,18 @@ local function enableWheel(scroll)
     scroll:HookScript("OnSizeChanged", function(self) fixRange(self) end)
 end
 
--- A list's slider rides in the right gutter along the list's whole height.
+-- A list's slider rides in the right gutter along the list's whole height, in DragonUI's scrollbar look
+-- (the same skin the server windows' bars get).
 local function layoutList(scroll, points)
     enableWheel(scroll)
     NS.Pin(scroll, points)
     local slider = _G[scroll:GetName() .. "-Slider"]
     if slider then
+        local UI = NS.D and NS.D.ForeverUI
+        if not slider._dsynBar and UI and UI.SkinScrollBar then
+            slider._dsynBar = true
+            pcall(UI.SkinScrollBar, slider)
+        end
         NS.Pin(slider, {
             { "TOPRIGHT", scroll, "TOPRIGHT", SLIDER_W + RING_OUTSET + WELL_PAD, -16 },
             { "BOTTOMRIGHT", scroll, "BOTTOMRIGHT", SLIDER_W + RING_OUTSET + WELL_PAD, 16 },
