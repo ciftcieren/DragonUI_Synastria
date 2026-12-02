@@ -105,8 +105,23 @@ local function fixRange(scroll)
     local content = _G[scroll:GetName() .. "-Content"]
     if not (slider and content) then return end
     local rows = 0
+    local width = scroll:GetWidth()
     for _, row in ipairs({ content:GetChildren() }) do
-        if row:IsShown() then rows = rows + 1 end
+        if row:IsShown() then
+            rows = rows + 1
+            -- Rows are 130px with a 24-character cut; here they span the list and show the whole name
+            -- (the colour code the server puts in front of a tracked name is kept). Still too long: "...",
+            -- and the server's tooltip has it in full.
+            row:SetWidth(width)
+            local label, name = row.lbl, row.name and row.name[1]
+            if label then
+                label:SetWidth(width)
+                if name then
+                    local prefix = (label:GetText() or ""):match("^|c%x%x%x%x%x%x%x%x") or ""
+                    label:SetText(prefix .. name)
+                end
+            end
+        end
     end
     local overflow = math.ceil(rows * ROW_H - scroll:GetHeight())
     if overflow > 0 then
