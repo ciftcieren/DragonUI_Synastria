@@ -5,14 +5,20 @@ local _, NS = ...
 -- (16,-30, 129x128) and -Scroll2 (16,-170, 129x200), each with a "-Slider"; FindThingFrame-Search (28,-380, 128x20).
 -- DragonUI draws its map border inside WorldMapFrame, so that anchor overlaps the map. Here the panel docks to the
 -- right of DragonUI's border at the same height, with the search on top like the map's quest log, and the lists
--- filling the rest. Alt+drag still moves it freely.
+-- filling the rest. Alt+drag still moves it freely. Each list sits in the Map & Quest Log list's well
+-- (parchment and gold ring), with the quest log's scrollbar on the stone by the panel's right edge. The panel
+-- is sized to the server's 130px rows, so it is narrower than the server's 224.
 local NAME = "FindThingFrame"
 local DOCK_GAP = 0         -- both metal frames keep their visible edge on the frame line, so 0 makes them touch
 local SNAP = 40            -- an Alt+drag dropped this close to the map's edge docks again
-local SIDE, SLIDER_W = 16, 20
+local SIDE = 16
 local TOP = 30             -- below the 21px title band
-local SEARCH_H, LIST_GAP = 20, 12
+local SEARCH_H, LIST_GAP = 20, 16
 local LIST1_H = 128
+local RING_OUTSET = 4      -- the well's gold ring sits this far outside its well, as the quest log's does
+local WELL_PAD = 8         -- the list inside its well, so rows clear the ring's rounded corners
+local LIST_W = 140         -- the server's rows are 130px wide (names cut to fit); a little room past them
+local BAR_W, BAR_RIGHT, BAR_GAP = 8, 10, 6 -- the quest log's bar: its width, off the panel's edge, off the well
 
 local Part = {}
 NS.Register(Part)
@@ -143,15 +149,34 @@ local function enableWheel(scroll)
     scroll:HookScript("OnSizeChanged", function(self) fixRange(self) end)
 end
 
--- A list's slider rides in the right gutter along the list's whole height.
+-- The Map & Quest Log's own bar (DragonUI's minimal scrollbar, CP.ReskinScrollBar). It looks a bar up by
+-- Blizzard's names (<scroll>ScrollBar, its thumb and arrows), so the server's slider is registered under them.
+local function questLogBar(scroll, slider)
+    if slider._dsynBar then return end
+    local CP = NS.D and NS.D.CharacterPanel
+    if not (CP and CP.ReskinScrollBar) then return end
+    slider._dsynBar = true
+    local name, sliderName = scroll:GetName(), slider:GetName()
+    _G[name .. "ScrollBar"] = slider
+    _G[name .. "ScrollBarThumbTexture"] = slider:GetThumbTexture()
+    _G[name .. "ScrollBarScrollUpButton"] = _G[sliderName .. "ScrollUpButton"]
+    _G[name .. "ScrollBarScrollDownButton"] = _G[sliderName .. "ScrollDownButton"]
+    local ok = pcall(CP.ReskinScrollBar, scroll, scroll, 0, 0, 0, true)
+    -- The server scrolls by moving its content, not the scroll frame, so the grip follows the value too.
+    if ok and slider._duiSync then slider:HookScript("OnValueChanged", slider._duiSync) end
+end
+
+-- A list's bar rides between its well and the panel's right edge, spanning the well.
 local function layoutList(scroll, points)
     enableWheel(scroll)
     NS.Pin(scroll, points)
     local slider = _G[scroll:GetName() .. "-Slider"]
     if slider then
+        questLogBar(scroll, slider)
+        local x = WELL_PAD + RING_OUTSET + BAR_GAP
         NS.Pin(slider, {
-            { "TOPRIGHT", scroll, "TOPRIGHT", SLIDER_W, -16 },
-            { "BOTTOMRIGHT", scroll, "BOTTOMRIGHT", SLIDER_W, 16 },
+            { "TOPLEFT", scroll, "TOPRIGHT", x, WELL_PAD },
+            { "BOTTOMLEFT", scroll, "BOTTOMRIGHT", x, -WELL_PAD },
         })
     end
     local content = _G[scroll:GetName() .. "-Content"]
@@ -162,8 +187,21 @@ local function layoutList(scroll, points)
     end
 end
 
+-- The well's own rect: the list plus its padding, so the parchment and ring frame the rows with room.
+local function well(frame, list)
+    local holder = CreateFrame("Frame", nil, frame)
+    holder:EnableMouse(false)
+    holder:SetPoint("TOPLEFT", list, "TOPLEFT", -WELL_PAD, WELL_PAD)
+    holder:SetPoint("BOTTOMRIGHT", list, "BOTTOMRIGHT", WELL_PAD, -WELL_PAD)
+    NS.Kit.QuestWell(frame._dsynBack, frame._dsynRing, holder, RING_OUTSET)
+    return holder
+end
+
 local function layout(frame)
-    local right = -(SIDE + SLIDER_W)
+    local right = -(BAR_RIGHT + BAR_W + BAR_GAP + RING_OUTSET + WELL_PAD)
+    local left = SIDE + WELL_PAD
+    -- Docked by its left edge: the panel is the lists' width plus their wells and the bar lane.
+    frame:SetWidth(left + LIST_W - right)
     local search = _G[NAME .. "-Search"]
     local listBottom = SIDE
     if search then
@@ -178,26 +216,30 @@ local function layout(frame)
     local listTop = TOP
     local list1, list2 = _G[NAME .. "-Scroll1"], _G[NAME .. "-Scroll2"]
     if list1 then
-        list1:SetHeight(LIST1_H)
+        list1:SetHeight(LIST1_H - 2 * WELL_PAD)
         layoutList(list1, {
-            { "TOPLEFT", frame, "TOPLEFT", SIDE, -listTop },
-            { "TOPRIGHT", frame, "TOPRIGHT", right, -listTop },
+            { "TOPLEFT", frame, "TOPLEFT", left, -(listTop + WELL_PAD) },
+            { "TOPRIGHT", frame, "TOPRIGHT", right, -(listTop + WELL_PAD) },
         })
     end
     if list2 then
         local top2 = list1 and (listTop + LIST1_H + LIST_GAP) or listTop
         layoutList(list2, {
-            { "TOPLEFT", frame, "TOPLEFT", SIDE, -top2 },
-            { "BOTTOMRIGHT", frame, "BOTTOMRIGHT", right, listBottom },
+            { "TOPLEFT", frame, "TOPLEFT", left, -(top2 + WELL_PAD) },
+            { "BOTTOMRIGHT", frame, "BOTTOMRIGHT", right, listBottom + WELL_PAD },
         })
-        -- The map's thin gold rule between the two lists.
-        if list1 and not frame._dsynDivider then
-            local rule = frame._dsynRing:CreateTexture(nil, "ARTWORK")
-            if rule.SetAtlasTexture then rule:SetAtlasTexture("_UI-Frame-InnerTopTile") end
-            rule:SetHeight(3)
-            rule:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -(top2 - LIST_GAP / 2 - 1))
-            rule:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -(top2 - LIST_GAP / 2 - 1))
-            frame._dsynDivider = rule
+    end
+    -- Made once: the wells follow their lists' anchors, so later layouts move them too.
+    if not frame._dsynWells and frame._dsynBack and frame._dsynRing then
+        frame._dsynWells = true
+        local well1 = list1 and well(frame, list1)
+        local well2 = list2 and well(frame, list2)
+        -- The quest list's filigree on the top well's crown.
+        local top = well1 or well2
+        if top then
+            local filigree = frame._dsynRing:CreateTexture(nil, "OVERLAY")
+            filigree:SetAtlasTexture("questlog-frame-filigree", true)
+            filigree:SetPoint("TOP", top, "TOP", 0, RING_OUTSET)
         end
     end
     place()
