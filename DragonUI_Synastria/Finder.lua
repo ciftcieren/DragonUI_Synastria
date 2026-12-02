@@ -6,16 +6,19 @@ local _, NS = ...
 -- DragonUI draws its map border inside WorldMapFrame, so that anchor overlaps the map. Here the panel docks to the
 -- right of DragonUI's border at the same height, with the search on top like the map's quest log, and the lists
 -- filling the rest. Alt+drag still moves it freely. Each list sits in the Map & Quest Log list's well
--- (parchment and gold ring), its scrollbar outside on the stone like the quest log's.
+-- (parchment and gold ring), with the quest log's scrollbar on the stone by the panel's right edge. The panel
+-- is 32px wider than the server's, to the right.
 local NAME = "FindThingFrame"
 local DOCK_GAP = 0         -- both metal frames keep their visible edge on the frame line, so 0 makes them touch
 local SNAP = 40            -- an Alt+drag dropped this close to the map's edge docks again
-local SIDE, SLIDER_W = 16, 20
+local SIDE = 16
 local TOP = 30             -- below the 21px title band
 local SEARCH_H, LIST_GAP = 20, 16
 local LIST1_H = 128
 local RING_OUTSET = 4      -- the well's gold ring sits this far outside its well, as the quest log's does
 local WELL_PAD = 8         -- the list inside its well, so rows clear the ring's rounded corners
+local PANEL_W = 256        -- 32 wider than the server's 224, all of it to the right
+local BAR_W, BAR_RIGHT, BAR_GAP = 8, 10, 6 -- the quest log's bar: its width, off the panel's edge, off the well
 
 local Part = {}
 NS.Register(Part)
@@ -146,21 +149,34 @@ local function enableWheel(scroll)
     scroll:HookScript("OnSizeChanged", function(self) fixRange(self) end)
 end
 
--- A list's slider rides in the right gutter along the list's whole height, in DragonUI's scrollbar look
--- (the same skin the server windows' bars get).
+-- The Map & Quest Log's own bar (DragonUI's minimal scrollbar, CP.ReskinScrollBar). It looks a bar up by
+-- Blizzard's names (<scroll>ScrollBar, its thumb and arrows), so the server's slider is registered under them.
+local function questLogBar(scroll, slider)
+    if slider._dsynBar then return end
+    local CP = NS.D and NS.D.CharacterPanel
+    if not (CP and CP.ReskinScrollBar) then return end
+    slider._dsynBar = true
+    local name, sliderName = scroll:GetName(), slider:GetName()
+    _G[name .. "ScrollBar"] = slider
+    _G[name .. "ScrollBarThumbTexture"] = slider:GetThumbTexture()
+    _G[name .. "ScrollBarScrollUpButton"] = _G[sliderName .. "ScrollUpButton"]
+    _G[name .. "ScrollBarScrollDownButton"] = _G[sliderName .. "ScrollDownButton"]
+    local ok = pcall(CP.ReskinScrollBar, scroll, scroll, 0, 0, 0, true)
+    -- The server scrolls by moving its content, not the scroll frame, so the grip follows the value too.
+    if ok and slider._duiSync then slider:HookScript("OnValueChanged", slider._duiSync) end
+end
+
+-- A list's bar rides between its well and the panel's right edge, spanning the well.
 local function layoutList(scroll, points)
     enableWheel(scroll)
     NS.Pin(scroll, points)
     local slider = _G[scroll:GetName() .. "-Slider"]
     if slider then
-        local UI = NS.D and NS.D.ForeverUI
-        if not slider._dsynBar and UI and UI.SkinScrollBar then
-            slider._dsynBar = true
-            pcall(UI.SkinScrollBar, slider)
-        end
+        questLogBar(scroll, slider)
+        local x = WELL_PAD + RING_OUTSET + BAR_GAP
         NS.Pin(slider, {
-            { "TOPRIGHT", scroll, "TOPRIGHT", SLIDER_W + RING_OUTSET + WELL_PAD, -16 },
-            { "BOTTOMRIGHT", scroll, "BOTTOMRIGHT", SLIDER_W + RING_OUTSET + WELL_PAD, 16 },
+            { "TOPLEFT", scroll, "TOPRIGHT", x, WELL_PAD },
+            { "BOTTOMLEFT", scroll, "BOTTOMRIGHT", x, -WELL_PAD },
         })
     end
     local content = _G[scroll:GetName() .. "-Content"]
@@ -182,7 +198,9 @@ local function well(frame, list)
 end
 
 local function layout(frame)
-    local right = -(SIDE + SLIDER_W + RING_OUTSET + WELL_PAD)
+    -- Docked by its left edge, so the extra width all goes to the right.
+    frame:SetWidth(PANEL_W)
+    local right = -(BAR_RIGHT + BAR_W + BAR_GAP + RING_OUTSET + WELL_PAD)
     local left = SIDE + WELL_PAD
     local search = _G[NAME .. "-Search"]
     local listBottom = SIDE
