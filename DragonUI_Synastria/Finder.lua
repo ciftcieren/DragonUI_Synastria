@@ -6,8 +6,7 @@ local _, NS = ...
 -- DragonUI draws its map border inside WorldMapFrame, so that anchor overlaps the map. Here the panel docks to the
 -- right of DragonUI's border at the same height, with the search on top like the map's quest log, and the lists
 -- filling the rest. Alt+drag still moves it freely. Each list sits in the Map & Quest Log list's well
--- (parchment and gold ring), its scrollbar outside on the stone like the quest log's. The panel is back to the
--- server's original 256px width and rows show their full names (the server cuts them at 24 characters).
+-- (parchment and gold ring), its scrollbar outside on the stone like the quest log's.
 local NAME = "FindThingFrame"
 local DOCK_GAP = 0         -- both metal frames keep their visible edge on the frame line, so 0 makes them touch
 local SNAP = 40            -- an Alt+drag dropped this close to the map's edge docks again
@@ -16,8 +15,7 @@ local TOP = 30             -- below the 21px title band
 local SEARCH_H, LIST_GAP = 20, 16
 local LIST1_H = 128
 local RING_OUTSET = 4      -- the well's gold ring sits this far outside its well, as the quest log's does
-local WELL_PAD = 6         -- the list inside its well, so rows clear the ring's rounded corners
-local PANEL_W = 256        -- the server's own width before it trimmed the panel by 32
+local WELL_PAD = 8         -- the list inside its well, so rows clear the ring's rounded corners
 
 local Part = {}
 NS.Register(Part)
@@ -104,22 +102,8 @@ local function fixRange(scroll)
     local content = _G[scroll:GetName() .. "-Content"]
     if not (slider and content) then return end
     local rows = 0
-    local width = scroll:GetWidth()
     for _, row in ipairs({ content:GetChildren() }) do
-        if row:IsShown() then
-            rows = rows + 1
-            -- Rows are 130px with a 24-character cut; here they span the list and show the whole name
-            -- (the colour code the server puts in front of a tracked name is kept).
-            row:SetWidth(width)
-            local label, name = row.lbl, row.name and row.name[1]
-            if label then
-                label:SetWidth(width)
-                if name then
-                    local prefix = (label:GetText() or ""):match("^|c%x%x%x%x%x%x%x%x") or ""
-                    label:SetText(prefix .. name)
-                end
-            end
-        end
+        if row:IsShown() then rows = rows + 1 end
     end
     local overflow = math.ceil(rows * ROW_H - scroll:GetHeight())
     if overflow > 0 then
@@ -192,7 +176,6 @@ local function well(frame, list)
 end
 
 local function layout(frame)
-    frame:SetWidth(PANEL_W)
     local right = -(SIDE + SLIDER_W + RING_OUTSET + WELL_PAD)
     local left = SIDE + WELL_PAD
     local search = _G[NAME .. "-Search"]
