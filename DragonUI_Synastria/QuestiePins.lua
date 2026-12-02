@@ -3,7 +3,8 @@ local _, NS = ...
 -- Questie's quest data, drawn by DragonUI. Questie keeps doing all the work (which quests are available,
 -- where objectives spawn, clustering) and keeps its minimap icons; its world-map icons are switched off
 -- (Questie's own "map icons" setting) and this part draws the same icons as DragonUI map pins instead:
--- on DragonUI's canvas, so they zoom and pan with it, with DragonUI's nudge, glow and tooltip.
+-- on DragonUI's canvas, so they zoom and pan with it, with DragonUI's nudge, glow and tooltip. Zone maps
+-- show their own pins; continent maps show every zone's, placed through Questie's map data.
 -- Townsfolk Questie tracks (trainers, vendors, mailboxes...) are drawn too, except the kinds DragonUI's map
 -- already has its own pins for (flight masters, innkeepers, spirit healers), so those never show twice.
 -- Opening a quest in the Map & Quest Log takes the map to where Questie places that quest and lights its pins.
@@ -314,14 +315,37 @@ local function hideAll(from)
     end
 end
 
+local CONTINENT = 2
+local CONTINENT_SIZE = 0.7
+
+-- A continent shows every zone's pins, the way Questie does unless its "hide icons on continents" is on.
+local function onContinent(uiMapID)
+    local info = QuestieCompat.UiMapData[uiMapID]
+    return info and info.mapType == CONTINENT and QuestieCompat.HBD and not Questie.db.profile.hideIconsOnContinents
+end
+
+-- Where an icon sits on the shown map (0-1), or nil when it isn't on it.
+local function place(icon, uiMapID, continent)
+    if icon.UiMapID == uiMapID then return icon.x / 100, icon.y / 100 end
+    if not continent then return end
+    local HBD = QuestieCompat.HBD
+    local wx, wy, instance = HBD:GetWorldCoordinatesFromZone(icon.x / 100, icon.y / 100, icon.UiMapID)
+    local info = QuestieCompat.UiMapData[uiMapID]
+    if not wx or instance ~= info.instance then return end
+    return HBD:GetZoneCoordinatesFromWorld(wx, wy, uiMapID)
+end
+
 local function collect(uiMapID, width, height)
     wipe(items)
+    local continent = onContinent(uiMapID)
     local mapConfig = WM:Config()
     local showAvailable, showTurnins = on("questieAvailable"), on("questieTurnins")
     local showObjectives, showTownsfolk = on("questieObjectives"), on("questieTownsfolk")
     local seen = {}
     eachQuestieFrame(function(icon, typ)
-        if icon.miniMapIcon or icon.UiMapID ~= uiMapID or not icon.x or not icon.y then return end
+        if icon.miniMapIcon or not icon.x or not icon.y or not icon.UiMapID then return end
+        local x, y = place(icon, uiMapID, continent)
+        if not x then return end
         local data = icon.data
         local item
         if typ then
@@ -354,8 +378,8 @@ local function collect(uiMapID, width, height)
         end
         if not item.texture then return end
         item.data = data
-        item.size = iconSize(data)
-        item.px, item.py = icon.x / 100 * width, icon.y / 100 * height
+        item.size = iconSize(data) * (continent and CONTINENT_SIZE or 1)
+        item.px, item.py = x * width, y * height
         items[#items + 1] = item
     end)
 end
@@ -375,13 +399,15 @@ local function refresh()
     end
     local width, height = WorldMapButton:GetWidth() * scale, WorldMapButton:GetHeight() * scale
     collect(uiMapID, width, height)
+    local continent = onContinent(uiMapID)
 
     local givers, inLog = {}, logIndexes()
     for _, item in ipairs(items) do
         if item.kind ~= "objective" then givers[#givers + 1] = item end
         if item.questID then item.questIndex = inLog[item.questID] end
     end
-    spread(givers, width, height)
+    -- A continent holds hundreds of givers: nudging them all apart would cost more than it shows.
+    if not continent then spread(givers, width, height) end
 
     -- Objectives first, so givers and turn-ins draw over the area they sit in.
     table.sort(items, function(a, b)
