@@ -28,7 +28,7 @@ DragonUI frames, buttons, lists, dropdowns and inputs on every server window.
 | ![Attuned Items](docs/images/attuned-items.png) | ![Attune Bar](docs/images/attune-bar.png) |
 
 - Attune Bar on a DragonUI edit-mode mover
-- Finder (Tracking) docked to DragonUI's world map
+- Finder (Tracking) docked to DragonUI's world map, lists in the quest log's frames
 - Item Hunt tracker restyle
 
 ![Map with the Finder docked](docs/images/map-finder.png)
@@ -61,6 +61,8 @@ DragonUI frames, buttons, lists, dropdowns and inputs on every server window.
 Only when the addon is installed:
 
 - ScootsVendor and ScootsCraft windows, ScootsProgressBar bars
+- Questie: its world-map icons drawn on DragonUI's map (zone and continent), click or hover a quest in the Map & Quest Log
+  to find its pins; Questie keeps the minimap
 
 ## Install
 

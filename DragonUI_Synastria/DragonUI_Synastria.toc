@@ -2,7 +2,7 @@
 ## Title: |cff1784d1DragonUI|r Synastria
 ## Notes: Fits Synastria's server windows and Scoots' addons into DragonUI. Settings: DragonUI options > Synastria tab. /dsyn
 ## Author: ciftcieren
-## Version: 1.0.1
+## Version: 1.1.0
 ## Dependencies: DragonUI
 ## OptionalDeps: ScootsVendor, ScootsCraft, ScootsProgressBar, Questie-335, Questie
 ## SavedVariables: DragonUI_SynastriaDB
