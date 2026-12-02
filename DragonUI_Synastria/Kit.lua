@@ -117,13 +117,15 @@ end
 
 -- The quest list's well around `target`: parchment on `paperHost` (above its rock, below every list row)
 -- and the gold ring on `ringHost` (over the rows, so they scroll under its rounded corners).
+-- `paperHost` holds only its rock, on BACKGROUND: 3.3.5 ignores CreateTexture's sublevel, so the ground and
+-- the parchment take the layers above it (BORDER, ARTWORK), the only order this client keeps within a frame.
 function S.QuestWell(paperHost, ringHost, target, outset)
     -- The parchment is partly see-through and darkest in its middle, so on a small well the rock behind it
     -- showed grey. A dark ground under it keeps every well as dark as the quest list's, whatever its size.
-    local ground = paperHost:CreateTexture(nil, "BACKGROUND", nil, 1)
+    local ground = paperHost:CreateTexture(nil, "BORDER")
     ground:SetTexture(0, 0, 0, 0.6)
     ground:SetAllPoints(target)
-    local paper = paperHost:CreateTexture(nil, "BACKGROUND", nil, 2)
+    local paper = paperHost:CreateTexture(nil, "ARTWORK")
     paper:SetAtlasTexture("questlog-main-background")
     paper:SetAllPoints(target)
     S.QuestRing(ringHost, target, outset)
