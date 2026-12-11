@@ -134,6 +134,26 @@ local function build(scroll)
     reloadToggle(C, extras, "stanceExtra", "Stance buttons 11-20")
     reloadToggle(C, extras, "bossExtra", "Boss frames 5-8")
 
+    local terrain = C:AddSection(scroll, "World map terrain")
+    liveToggle(C, terrain, "mapTerrain", "Show detailed terrain when zoomed", "RefreshTerrain")
+    if IsAddOnLoaded("Mapster") then
+        C:AddDescription(terrain, "Disable Mapster and reload to use DragonUI's world map and terrain.")
+    end
+    for _, setting in ipairs({
+        { key = "terrainStart", label = "Terrain fade starts at zoom", min = 1, max = 2.5, step = 0.5 },
+        { key = "terrainOpacity", label = "Terrain opacity at 3×", min = 0, max = 1, step = 0.05, isPercent = true },
+    }) do
+        C:AddSlider(terrain, {
+            label = setting.label, min = setting.min, max = setting.max, step = setting.step,
+            isPercent = setting.isPercent,
+            getFunc = function() return NS.db[setting.key] end,
+            setFunc = function(value)
+                NS.db[setting.key] = value
+                NS.RefreshTerrain()
+            end,
+        })
+    end
+
     -- Questie ships under its folder name ("Questie-335" here); whichever is installed is the one asked about.
     local questie = "Questie"
     for _, name in ipairs({ "Questie-335", "Questie" }) do
@@ -160,6 +180,7 @@ local function build(scroll)
     end
 
     local compat = C:AddSection(scroll, "Addon compatibility")
+    reloadToggle(C, compat, "pocketGalaxy", "LullehPocketGalaxy theme and actions", "LullehPocketGalaxy")
     reloadToggle(C, compat, "scootsVendor", "ScootsVendor", "ScootsVendor")
     reloadToggle(C, compat, "scootsCraft", "ScootsCraft", "ScootsCraft")
     liveToggle(C, compat, "spbBars", "ScootsProgressBar bars", "ApplyProgressBars", "ScootsProgressBar")

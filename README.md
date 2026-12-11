@@ -55,14 +55,19 @@ DragonUI frames, buttons, lists, dropdowns and inputs on every server window.
 - Attune toast in DragonUI's level-up banner style
 - All talent specs and multiclass class tabs in DragonUI's talent window
 - Stance buttons 11-20 on DragonUI's stance bar, boss frames 5-8 under DragonUI's boss frames
+- Detailed terrain fades in as you zoom DragonUI's world map. Adjust the fade and opacity under **Synastria > World map terrain**.
 
 ### Optional addon support
 
 Only when the addon is installed:
 
 - ScootsVendor and ScootsCraft windows, ScootsProgressBar bars
+- LullehPocketGalaxy uses DragonUI micro-button art and settings window styling. In `/lpg`, assign
+  **Pets & Mounts** or **Professions** from the **Micro Menu** action list, or select their icons
+  independently under **Micro button art**.
 - Questie: its world-map icons drawn on DragonUI's map (zone and continent), click or hover a quest in the Map & Quest Log
   to find its pins; Questie keeps the minimap
+- The modified Synastria Questie 9.5.2 also supports routes, the navigation arrow, Shift-click-through, and richer objective tooltips on DragonUI's map.
 
 ## Install
 

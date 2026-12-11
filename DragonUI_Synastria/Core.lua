@@ -6,7 +6,8 @@ NS.D = _G.DragonUI
 NS.modules = {}
 
 local DEFAULTS = { scootsVendor = true, scootsCraft = true, itemHunt = true, serverWindows = true, attuneBarSkin = true,
-    finderSkin = true, stanceExtra = true, bossExtra = true, attune = {}, finder = {} }
+    finderSkin = true, stanceExtra = true, bossExtra = true, pocketGalaxy = true,
+    mapTerrain = true, terrainStart = 1.5, terrainOpacity = 0.85, attune = {}, finder = {} }
 -- Keys no longer used: "skin" (once one switch for server windows, Attune Bar and Finder), "filters" (the
 -- profession filters are always on now) and the MaterialCraftUI theme switches (those addons ship their own
 -- DragonUI theme since their 11/28 releases).

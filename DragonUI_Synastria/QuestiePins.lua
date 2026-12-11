@@ -13,11 +13,12 @@ local Part = {}
 NS.Register(Part)
 
 local WM
-local QMap, QLib, QQuest
+local QMap, QLib, QQuest, QDB, QRoute
+local updatedPins, shiftClickThrough, clickThrough
 local pool, items = {}, {}
 local dirty, lastRefresh = true, 0
 local focus, flashUntil = nil, 0
-local hoverSet          -- quests lit by a hover, in the list or on a pin
+local hoverSet, hoverPin, hoverRow
 local litRows = {}      -- list rows a pin hover lit
 local hookedRows = {}
 
@@ -30,6 +31,7 @@ local DIM = 0.4
 -- Questie townsfolk kinds the DragonUI map draws itself, and the DragonUI filter that draws them.
 local DRAGONUI_HAS = { ["Flight Master"] = "flightPoints", ["Innkeeper"] = "inns", ["Spirit Healer"] = "graveyards" }
 local OBJECTIVE = { monster = true, object = true, event = true, item = true }
+local MONO_IDLE, MONO_HOVER = { 0.62, 0.62, 0.62 }, { 0.6, 1, 1 }
 
 local function on(key)
     return NS.db and NS.db[key] ~= false
@@ -51,11 +53,27 @@ local function modules()
         QMap = map
         QLib = select(2, pcall(QuestieLoader.ImportModule, QuestieLoader, "QuestieLib"))
         QQuest = select(2, pcall(QuestieLoader.ImportModule, QuestieLoader, "QuestieQuest"))
+        -- The Synastria fork added objective-only removal along with the updated pin rules.
+        updatedPins = type(QMap.UnloadObjectiveFrames) == "function"
+        if updatedPins then QDB = QuestieLoader:ImportModule("QuestieDB") end
+        local framePool = QuestieLoader:ImportModule("QuestieFramePool")
+        shiftClickThrough = type(framePool.SetWorldMapShiftClickThrough) == "function"
+        local route = QuestieLoader:ImportModule("QuestieRoute")
+        if type(route.IsRouteEligible) == "function" then QRoute = route end
     end
 end
 
 local function markDirty()
     dirty = true
+end
+
+local function markRoutesDirty()
+    if QRoute and QRoute.MarkCoordsDirty then QRoute:MarkCoordsDirty() end
+end
+
+local function markQuestPinsDirty()
+    markDirty()
+    markRoutesDirty()
 end
 
 -- Hooked into DragonUI's own map code: an error here is reported once and never breaks the map.
@@ -92,6 +110,7 @@ local function takeOver()
     if profile.enableMapIcons == false then return end
     profile.enableMapIcons = false
     NS.db.questieMapTaken = true
+    markRoutesDirty()
     eachQuestieFrame(function(icon)
         if not icon.miniMapIcon and not icon.hidden and icon.FakeHide then
             icon:FakeHide()
@@ -107,6 +126,7 @@ local function giveBack()
     NS.db.questieMapTaken = nil
     Questie.db.profile.enableMapIcons = true
     if QQuest and QQuest.ToggleNotes then pcall(QQuest.ToggleNotes, QQuest, true) end
+    markRoutesDirty()
 end
 
 -- Questie's own visibility rules (dailies, untracked, unexplored, its type filters...) minus the
@@ -126,6 +146,31 @@ local function trackerHidden(data)
     if char.TrackerHiddenQuests and char.TrackerHiddenQuests[data.Id] then return true end
     local objectives = char.TrackerHiddenObjectives
     return objectives and objectives[tostring(data.Id) .. " " .. tostring(data.ObjectiveIndex)] and true or false
+end
+
+local function showQuestPin(icon)
+    local data = icon.data
+    if not data or icon._needsUnload then return false end
+    local kind = data.Type
+    if kind == "available" and not on("questieAvailable") then return false end
+    if kind == "complete" and not on("questieTurnins") then return false end
+    if OBJECTIVE[kind] and not on("questieObjectives") then return false end
+    return not trackerHidden(data) and not questieHides(icon)
+end
+
+local function routePinHidden() return false end
+
+local function hookRoutes()
+    if not QRoute then return end
+    local original = QRoute.IsRouteEligible
+    QRoute.IsRouteEligible = function(route, icon)
+        if not active() or Questie.db.profile.enableMapIcons then return original(route, icon) end
+        if icon.miniMapIcon or not showQuestPin(icon) then return false end
+        -- Questie's route classifier also checks native frame visibility. Supply the visible
+        -- pin data so its objective, tracking and route-option checks still run.
+        return original(route, { data = icon.data, shouldBeShowing = true, ShouldBeHidden = routePinHidden })
+    end
+    markRoutesDirty()
 end
 
 -- ---------------------------------------------------------------------------
@@ -160,6 +205,40 @@ local function objectiveLine(objective)
     return text
 end
 
+local function objectiveHeader(data)
+    local target = data.ObjectiveTargetId
+    local name, level, kind = data.Name or UNKNOWN, UNKNOWN, "Unit"
+    if data.Type == "event" then
+        kind = "Event"
+    elseif data.Type == "object" then
+        kind = "Object"
+        if target and target ~= 0 and QDB.QueryObjectSingle then
+            name = QDB.QueryObjectSingle(target, "name") or name
+        end
+    elseif target and target ~= 0 and QDB.QueryNPCSingle then
+        local query = QDB.QueryNPCSingle
+        name = query(target, "name") or name
+        local low, high = query(target, "minLevel"), query(target, "maxLevel")
+        if low and high then
+            level = low == high and tostring(low) or (low .. "–" .. high)
+            if query(target, "rank") == 1 then level = level .. "+" end
+        end
+    end
+    if target and target ~= 0 and Questie.db.profile.enableTooltipsNPCID then
+        name = name .. " |cffcccccc(" .. target .. ")|r"
+    end
+    GameTooltip:SetText(name, 0.3, 1, 0.8)
+    GameTooltip:AddDoubleLine(LEVEL or "Level", level, 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Type", kind, 0.8, 0.8, 0.8, 1, 1, 1)
+end
+
+local function objectiveColor(objective)
+    local needed = objective and tonumber(objective.Needed)
+    if not needed or needed <= 0 then return 0.8, 0.8, 0.8 end
+    local progress = math.max(0, math.min(1, (tonumber(objective.Collected) or 0) / needed))
+    return math.min(1, 2 * (1 - progress)), math.min(1, 2 * progress), 0
+end
+
 local setHover, hookRows
 
 -- Everything drawn under the cursor, the way Questie lists a cluster: givers, then quests with objectives.
@@ -167,6 +246,7 @@ local setHover, hookRows
 
 local function showTooltip(pin)
     local here = pin.item
+    if clickThrough or not here then return end
     local lit = {}
     GameTooltip:SetOwner(pin, "ANCHOR_RIGHT")
     local givers, quests, order, manual = {}, {}, {}, {}
@@ -193,12 +273,17 @@ local function showTooltip(pin)
                 local text = objectiveLine(data.ObjectiveData)
                 if text and not lines.seen[text] then
                     lines.seen[text] = true
-                    lines[#lines + 1] = { text = text, name = data.Name }
+                    lines[#lines + 1] = { text = text, name = data.Name, objective = data.ObjectiveData }
                 end
             end
         end
     end
     local first = true
+    local rich = QDB and here.kind == "objective" and here.data.ObjectiveData
+    if rich then
+        objectiveHeader(here.data)
+        first = false
+    end
     local function head(text)
         if first then GameTooltip:SetText(text, 1, 1, 1) else GameTooltip:AddLine(text, 1, 1, 1) end
         first = false
@@ -213,7 +298,9 @@ local function showTooltip(pin)
     for questID, lines in pairs(quests) do
         head(questName(questID))
         for _, line in ipairs(lines) do
-            GameTooltip:AddLine("  " .. line.text, 0.8, 0.8, 0.8)
+            local r, g, b = 0.8, 0.8, 0.8
+            if rich then r, g, b = objectiveColor(line.objective) end
+            GameTooltip:AddLine("  " .. line.text, r, g, b)
             if line.name and line.name ~= "" then GameTooltip:AddLine("    " .. line.name, 0.6, 0.6, 0.6) end
         end
     end
@@ -227,7 +314,7 @@ local function showTooltip(pin)
     if here.questIndex then GameTooltip:AddLine("Click to open the quest", 0.1, 1, 0.1) end
     GameTooltip:Show()
     if here.questID then lit[here.questID] = true end
-    setHover(lit, true)
+    setHover(lit, pin)
 end
 
 local function stopFlash(pin)
@@ -259,6 +346,8 @@ local function acquire(index)
     local pin = pool[index]
     if pin then return pin end
     pin = CreateFrame("Button", nil, WorldMapButton)
+    pin.poolIndex = index
+    if shiftClickThrough then pin:EnableMouse(not clickThrough) end
     pin.icon = pin:CreateTexture(nil, "ARTWORK")
     pin.icon:SetAllPoints(pin)
     pin.glow = pin:CreateTexture(nil, "BACKGROUND")
@@ -268,9 +357,9 @@ local function acquire(index)
     pin.glow:Hide()
     pin:RegisterForClicks("LeftButtonUp")
     pin:SetScript("OnEnter", showTooltip)
-    pin:SetScript("OnLeave", function()
-        GameTooltip:Hide()
-        setHover(nil)
+    pin:SetScript("OnLeave", function(self)
+        if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+        if hoverPin == self then setHover(nil) end
     end)
     pin:SetScript("OnClick", function(self)
         local index = self.item and self.item.questIndex
@@ -280,6 +369,20 @@ local function acquire(index)
     end)
     pool[index] = pin
     return pin
+end
+
+local function updateClickThrough()
+    if not shiftClickThrough then return end
+    local enabled = WorldMapFrame:IsShown() and IsShiftKeyDown() and true or false
+    if clickThrough == enabled then return end
+    clickThrough = enabled
+    local ownedTooltip
+    for _, pin in ipairs(pool) do
+        if enabled and GameTooltip:IsOwned(pin) then ownedTooltip = true end
+        pin:EnableMouse(not enabled)
+    end
+    if ownedTooltip then GameTooltip:Hide() end
+    if enabled and hoverPin then setHover(nil) end
 end
 
 -- Overlapping givers slide apart (DragonUI's map pins do the same); objectives keep their spot.
@@ -330,21 +433,31 @@ local function hideAll(from)
     end
 end
 
--- A hovered quest's pins: lit and on top. Otherwise what the last refresh decided (focus, dim, fade).
+-- Related objectives can tint together. A map hover only rings the pin that owns the tooltip.
 local function paintPin(pin)
     local item = pin.item
-    local hovered = hoverSet and item and item.questID and hoverSet[item.questID]
-    if hovered then
+    local questID = item and item.questID
+    local related
+    if hoverPin then
+        related = questID and hoverPin.item and hoverPin.item.questID == questID
+    else
+        related = hoverSet and questID and hoverSet[questID]
+    end
+    local ring = (hoverPin == pin and questID ~= nil) or (hoverRow and related)
+    if item and item.data.isSingleSpawnMono then
+        local color = MONO_IDLE
+        if related then
+            color = Questie.db.profile.questObjectiveColors and item.data.IconColor or MONO_HOVER
+        end
+        pin.icon:SetVertexColor(unpack(color))
+    end
+    if ring or (related and item.kind == "objective") then
         pin:SetAlpha(1)
-        pin:SetFrameLevel(pin.baseLevel + 2)
-        pin.glow:SetAlpha(0.9)
-        pin.glow:Show()
     else
         pin:SetAlpha(pin.baseAlpha or 1)
-        pin:SetFrameLevel(pin.baseLevel or pin:GetFrameLevel())
-        pin.glow:SetAlpha(0.6)
-        if pin.baseGlow then pin.glow:Show() else pin.glow:Hide() end
     end
+    pin.glow:SetAlpha(ring and 0.9 or 0.6)
+    if ring or pin.baseGlow then pin.glow:Show() else pin.glow:Hide() end
 end
 
 -- DragonUI's quest list rows (its own pool, so found by walking the list): row-shaped children with a quest.
@@ -393,13 +506,13 @@ local function lightRows(set)
     if first then scrollTo(first, scroll, child) end
 end
 
-function setHover(set, fromPin)
+function setHover(set, pin, row)
     if set and not next(set) then set = nil end
-    hoverSet = set
+    hoverSet, hoverPin, hoverRow = set, pin, row
     for _, pin in ipairs(pool) do
         if pin:IsShown() then paintPin(pin) end
     end
-    lightRows(fromPin and set or nil)
+    lightRows(pin and set or nil)
 end
 
 -- Rows are made as the list grows; each gets the hover once, and reads its quest when it fires.
@@ -408,63 +521,70 @@ function hookRows()
         if not hookedRows[row] then
             hookedRows[row] = true
             row:HookScript("OnEnter", function(self)
-                if active() and self._questID then setHover({ [self._questID] = true }) end
+                if active() and self._questID then setHover({ [self._questID] = true }, nil, self) end
             end)
-            row:HookScript("OnLeave", function()
-                if hoverSet then setHover(nil) end
+            row:HookScript("OnLeave", function(self)
+                if hoverRow == self then setHover(nil) end
             end)
         end
     end
 end
 
-local CONTINENT = 2
+local CONTINENT, AZEROTH = 2, 947
 local CONTINENT_SIZE = 0.7
 
--- A continent shows every zone's pins, the way Questie does unless its "hide icons on continents" is on.
-local function onContinent(uiMapID)
+local function overviewMap(uiMapID)
     local info = QuestieCompat.UiMapData[uiMapID]
-    return info and info.mapType == CONTINENT and QuestieCompat.HBD and not Questie.db.profile.hideIconsOnContinents
+    if not info or not QuestieCompat.HBD then return false end
+    if updatedPins then return info.mapType == CONTINENT or uiMapID == AZEROTH end
+    return info.mapType == CONTINENT and not Questie.db.profile.hideIconsOnContinents
 end
 
 -- Where an icon sits on the shown map (0-1), or nil when it isn't on it.
-local function place(icon, uiMapID, continent)
+local function place(icon, uiMapID, overview)
     if icon.UiMapID == uiMapID then return icon.x / 100, icon.y / 100 end
-    if not continent then return end
+    if not overview then return end
     local HBD = QuestieCompat.HBD
+    local pins = QuestieCompat.HBDPins
+    local nativePin = updatedPins and pins and pins.worldmapPins and pins.worldmapPins[icon]
+    if nativePin and nativePin.worldMapShowFlag == HBD_PINS_WORLDMAP_SHOW_CURRENT then return end
     local wx, wy, instance = HBD:GetWorldCoordinatesFromZone(icon.x / 100, icon.y / 100, icon.UiMapID)
-    local info = QuestieCompat.UiMapData[uiMapID]
-    if not wx or instance ~= info.instance then return end
-    return HBD:GetZoneCoordinatesFromWorld(wx, wy, uiMapID)
+    if not wx then return end
+    if uiMapID == AZEROTH then
+        if nativePin and nativePin.worldMapShowFlag == HBD_PINS_WORLDMAP_SHOW_WORLD then
+            return HBD:GetAzerothWorldMapCoordinatesFromWorld(wx, wy, instance)
+        end
+    elseif instance == QuestieCompat.UiMapData[uiMapID].instance then
+        return HBD:GetZoneCoordinatesFromWorld(wx, wy, uiMapID)
+    end
 end
 
 local function collect(uiMapID, width, height)
     wipe(items)
-    local continent = onContinent(uiMapID)
+    local overview = overviewMap(uiMapID)
+    local onlyTurnins = updatedPins and overview and Questie.db.profile.hideIconsOnContinents
     local mapConfig = WM:Config()
-    local showAvailable, showTurnins = on("questieAvailable"), on("questieTurnins")
-    local showObjectives, showTownsfolk = on("questieObjectives"), on("questieTownsfolk")
+    local showTownsfolk = on("questieTownsfolk")
     local seen = {}
     eachQuestieFrame(function(icon, typ)
-        if icon.miniMapIcon or not icon.x or not icon.y or not icon.UiMapID then return end
-        local x, y = place(icon, uiMapID, continent)
-        if not x then return end
         local data = icon.data
-        local item
+        if icon.miniMapIcon or icon._needsUnload or not icon.x or not icon.y or not icon.UiMapID then return end
+        if onlyTurnins and (typ or data.Type ~= "complete") then return end
+        local x, y = place(icon, uiMapID, overview)
+        if not x or not y then return end
+        local item, key
         if typ then
             if not showTownsfolk or not Questie.db.profile.enabled then return end
             local own = DRAGONUI_HAS[typ]
             if own and mapConfig[own] ~= false then return end
-            local key = typ .. ":" .. tostring(data.id) .. ":" .. icon.x .. ":" .. icon.y
+            key = typ .. ":" .. tostring(data.id) .. ":" .. icon.x .. ":" .. icon.y
             if seen[key] then return end
             seen[key] = true
             item = { kind = "manual", texture = data.Icon, r = 1, g = 1, b = 1 }
         else
             local kind = data.Type
-            if kind == "available" and not showAvailable then return end
-            if kind == "complete" and not showTurnins then return end
-            if OBJECTIVE[kind] and not showObjectives then return end
-            if trackerHidden(data) or questieHides(icon) then return end
-            local key = tostring(data.Id) .. ":" .. tostring(kind) .. ":" .. tostring(data.ObjectiveIndex) .. ":" .. icon.x .. ":" .. icon.y
+            if not showQuestPin(icon) then return end
+            key = tostring(data.Id) .. ":" .. tostring(kind) .. ":" .. tostring(data.ObjectiveIndex) .. ":" .. icon.x .. ":" .. icon.y
             if seen[key] then return end
             seen[key] = true
             local tex = icon.texture
@@ -480,7 +600,8 @@ local function collect(uiMapID, width, height)
         end
         if not item.texture then return end
         item.data = data
-        item.size = iconSize(data) * (continent and CONTINENT_SIZE or 1)
+        item.key, item.mapID = key, icon.UiMapID
+        item.size = iconSize(data) * (overview and CONTINENT_SIZE or 1)
         item.px, item.py = x * width, y * height
         items[#items + 1] = item
     end)
@@ -501,7 +622,7 @@ local function refresh()
     end
     local width, height = WorldMapButton:GetWidth() * scale, WorldMapButton:GetHeight() * scale
     collect(uiMapID, width, height)
-    local continent = onContinent(uiMapID)
+    local overview = overviewMap(uiMapID)
 
     local givers, inLog = {}, logIndexes()
     for _, item in ipairs(items) do
@@ -509,7 +630,7 @@ local function refresh()
         if item.questID then item.questIndex = inLog[item.questID] end
     end
     -- A continent holds hundreds of givers: nudging them all apart would cost more than it shows.
-    if not continent then spread(givers, width, height) end
+    if not overview then spread(givers, width, height) end
 
     -- Objectives first, so givers and turn-ins draw over the area they sit in.
     table.sort(items, function(a, b)
@@ -521,6 +642,14 @@ local function refresh()
     local pinScale = 1 / scale
     local base = WorldMapButton:GetFrameLevel()
     local flashing = GetTime() < flashUntil
+    if hoverPin then
+        local previous, current = hoverPin.item, items[hoverPin.poolIndex]
+        -- A redraw can recycle the hovered button for a different marker without an OnLeave.
+        if not current or previous.key ~= current.key or previous.mapID ~= current.mapID then
+            if GameTooltip:IsOwned(hoverPin) then GameTooltip:Hide() end
+            setHover(nil)
+        end
+    end
     for index, item in ipairs(items) do
         local pin = acquire(index)
         pin.item = item
@@ -532,7 +661,7 @@ local function refresh()
         local alpha = item.faded and 0.5 or 1
         if focus and not focused and item.kind == "objective" then alpha = alpha * DIM end
         pin.baseAlpha, pin.baseGlow = alpha, focused
-        pin.baseLevel = base + (item.kind == "objective" and 3 or 4)
+        pin:SetFrameLevel(base + (item.kind == "objective" and 3 or 4))
         pin:ClearAllPoints()
         pin:SetPoint("CENTER", WorldMapButton, "TOPLEFT", item.px, -item.py)
         pin.glow:SetSize(item.size * 2, item.size * 2)
@@ -547,6 +676,7 @@ end
 function NS.RefreshQuestiePins()
     modules()
     if active() then takeOver() else giveBack() end
+    markRoutesDirty()
     refresh()
 end
 
@@ -641,6 +771,7 @@ local function hookFilterMenu()
                     keepShown = true,
                     func = safe(function()
                         NS.db[key] = not on(key)
+                        markRoutesDirty()
                         refresh()
                     end),
                 }
@@ -676,9 +807,20 @@ function Part.Init()
     if not QMap then return end
 
     hookFilterMenu()
+    hookRoutes()
 
     hooksecurefunc(QMap, "QueueDraw", markDirty)
-    hooksecurefunc(QMap, "UnloadQuestFrames", markDirty)
+    hooksecurefunc(QMap, "UnloadQuestFrames", markQuestPinsDirty)
+    if updatedPins then
+        hooksecurefunc(QMap, "UnloadObjectiveFrames", markQuestPinsDirty)
+        local pins = QuestieCompat.HBDPins
+        if pins and pins.AddWorldMapIconMap then
+            -- World-map projection needs the display flags, which are set when the queue drains.
+            hooksecurefunc(pins, "AddWorldMapIconMap", function(_, ref)
+                if ref == Questie then markDirty() end
+            end)
+        end
+    end
     hooksecurefunc(QMap, "UnloadManualFrames", markDirty)
     hooksecurefunc("WorldMapFrame_Update", markDirty)
     -- DragonUI re-lays its own pins on every resize and zoom step; ours follow in the same pass.
@@ -690,14 +832,28 @@ function Part.Init()
     end
     if WM.HideQuestDetail then hooksecurefunc(WM, "HideQuestDetail", safe(function() focusQuest(nil) end)) end
     WorldMapFrame:HookScript("OnHide", function()
-        focus, flashUntil, hoverSet = nil, 0, nil
+        focus, flashUntil, hoverSet, hoverPin, hoverRow = nil, 0, nil, nil, nil
         unlightRows()
+        updateClickThrough()
     end)
-    WorldMapFrame:HookScript("OnShow", markDirty)
+    WorldMapFrame:HookScript("OnShow", function()
+        updateClickThrough()
+        markDirty()
+    end)
 
     local driver = CreateFrame("Frame")
     driver:RegisterEvent("QUEST_LOG_UPDATE")
-    driver:SetScript("OnEvent", markDirty)
+    if shiftClickThrough then
+        driver:RegisterEvent("MODIFIER_STATE_CHANGED")
+        updateClickThrough()
+    end
+    driver:SetScript("OnEvent", function(_, event, key)
+        if event == "QUEST_LOG_UPDATE" then
+            markDirty()
+        elseif key == "LSHIFT" or key == "RSHIFT" then
+            updateClickThrough()
+        end
+    end)
     driver:SetScript("OnUpdate", function()
         if dirty and WorldMapFrame:IsShown() and GetTime() - lastRefresh >= REFRESH_GAP then
             local ok, err = pcall(refresh)
