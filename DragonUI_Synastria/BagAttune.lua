@@ -22,6 +22,7 @@ local FORGE_COLORS = {
     [2] = { 0.872, 0.206, 0.145 },
     [3] = { 1.000, 1.000, 0.506 },
 }
+A.ForgeColors = FORGE_COLORS
 local OTHER_COLOR = { 1.000, 0.267, 0.392 }
 local MIN_H, MAX_H = 0.10, 0.92
 

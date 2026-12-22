@@ -43,8 +43,9 @@ DragonUI frames, buttons, lists, dropdowns and inputs on every server window.
 - Active perks with open tasks in the quest tracker; Perks / Quests / Achievements sections; scrollable tracker
 - Quest log opens DragonUI's Map & Quest Log
 
-### Bags
+### Bags and item icons
 
+- Forge letters on item icons (blue T for Titanforged, red W for Warforged, yellow L for Lightforged). Set the corner, font size and windows under Synastria > Forge indicators. Applies to bags, banks, gear, inspect, loot, buyback, trade, mail and auctions when the item link includes forge data.
 - Attune bars on items (bags, bank, character panel, guild bank, Bagster), following the server's own settings
 - Bagster tabs: Attunable (All / Character / Account) and BoE (All / Attunable)
 - Bagster buttons: Deposit materials to the Resource Bank; with ScootsVendor, Sell Scrap runs its auto-sell and
@@ -68,6 +69,8 @@ Only when the addon is installed:
 - Questie: its world-map icons drawn on DragonUI's map (zone and continent), click or hover a quest in the Map & Quest Log
   to find its pins; Questie keeps the minimap
 - The modified Synastria Questie 9.5.2 also supports routes, the navigation arrow, Shift-click-through, and richer objective tooltips on DragonUI's map.
+- Questie-335's map button sits beside the DragonUI filter in windowed mode.
+- `_NPCScan.Overlay` draws patrol areas and spawn pins on DragonUI's world map. The legend moves between corners clear of map controls and coordinates. Use the map filter to toggle the overlay. The scanner itself is optional.
 
 ## Install
 

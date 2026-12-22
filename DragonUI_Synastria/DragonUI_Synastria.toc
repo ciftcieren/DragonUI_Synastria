@@ -2,9 +2,9 @@
 ## Title: |cff1784d1DragonUI|r Synastria
 ## Notes: Fits Synastria's server windows and Scoots' addons into DragonUI. Settings: DragonUI options > Synastria tab. /dsyn
 ## Author: ciftcieren
-## Version: 1.2.0
+## Version: 1.3.0
 ## Dependencies: DragonUI
-## OptionalDeps: ScootsVendor, ScootsCraft, ScootsProgressBar, Questie-335, Questie, LullehPocketGalaxy
+## OptionalDeps: ScootsVendor, ScootsCraft, ScootsProgressBar, Questie-335, Questie, LullehPocketGalaxy, _NPCScan.Overlay
 ## SavedVariables: DragonUI_SynastriaDB
 
 Core.lua
@@ -21,8 +21,11 @@ TrackerScroll.lua
 QuestLogMap.lua
 TerrainData.lua
 Terrain.lua
+NPCScanOverlay.lua
 QuestiePins.lua
+MapControls.lua
 BagAttune.lua
+ForgeIndicators.lua
 AttuneToast.lua
 BagsterSets.lua
 BagsterButtons.lua

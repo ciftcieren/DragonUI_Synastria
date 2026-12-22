@@ -128,6 +128,30 @@ local function build(scroll)
         end
     end
 
+    local forge = C:AddSection(scroll, "Forge indicators")
+    C:AddDescription(forge, "|cff7788ffT|r Titanforged    |cffde3525W|r Warforged    |cffffff81L|r Lightforged")
+    liveToggle(C, forge, "forgeIndicators", "Show forge letters", "RefreshForgeIndicators")
+    liveToggle(C, forge, "forgeBags", "Bags and banks", "RefreshForgeIndicators")
+    liveToggle(C, forge, "forgeGear", "Equipment and inspect", "RefreshForgeIndicators")
+    liveToggle(C, forge, "forgeOther", "Loot, buyback, trade, mail and auctions", "RefreshForgeIndicators")
+    C:AddDropdown(forge, {
+        label = "Position",
+        values = { TOPRIGHT = "Top right", TOPLEFT = "Top left", BOTTOMRIGHT = "Bottom right", BOTTOMLEFT = "Bottom left" },
+        getFunc = function() return NS.db.forgeCorner or "TOPRIGHT" end,
+        setFunc = function(value)
+            NS.db.forgeCorner = value
+            NS.RefreshForgeIndicators()
+        end,
+    })
+    C:AddSlider(forge, {
+        label = "Font size", min = 8, max = 18, step = 1,
+        getFunc = function() return NS.db.forgeSize or 12 end,
+        setFunc = function(value)
+            NS.db.forgeSize = value
+            NS.RefreshForgeIndicators()
+        end,
+    })
+
     local extras = C:AddSection(scroll, "Synastria extras")
     liveToggle(C, extras, "attuneToasts", "Attune toast", "RefreshAttuneToast")
     liveToggle(C, extras, "talentTabs", "Talent specs and classes", "RefreshTalentTabs")
